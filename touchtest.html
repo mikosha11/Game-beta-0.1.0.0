@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Touch test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0f172a; color: #e2e8f0; font: 16px sans-serif; touch-action: none; overflow: hidden; user-select: none; -webkit-user-select: none; }
+  #info { position: fixed; left: 12px; top: 12px; right: 12px; z-index: 2; pointer-events: none; line-height: 1.6; }
+  #log { white-space: pre; font: 12px monospace; color: #94a3b8; }
+  .dot { position: fixed; width: 84px; height: 84px; margin: -42px 0 0 -42px; border-radius: 50%; background: rgba(56, 189, 248, 0.55); border: 2px solid #fff; display: grid; place-items: center; font-weight: 700; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="info">
+  <div>Пальцев сейчас: <b id="now">0</b> &nbsp; Максимум: <b id="max">0</b> &nbsp; Сбросов: <b id="cancels">0</b></div>
+  <div>Телефон заявляет точек касания: <b id="mtp"></b></div>
+  <div id="log"></div>
+</div>
+<script>
+  var dots = {}, max = 0, cancels = 0, lines = [];
+  var $ = function (id) { return document.getElementById(id); };
+  $('mtp').textContent = navigator.maxTouchPoints;
+
+  function log(s) {
+    lines.push(((performance.now() / 1000) | 0) + 's ' + s);
+    if (lines.length > 9) lines.shift();
+    $('log').textContent = lines.join('\n');
+  }
+  function refresh() {
+    var n = Object.keys(dots).length;
+    if (n > max) max = n;
+    $('now').textContent = n;
+    $('max').textContent = max;
+    $('cancels').textContent = cancels;
+  }
+  function put(e) {
+    var d = dots[e.pointerId];
+    if (!d) return;
+    d.style.left = e.clientX + 'px';
+    d.style.top = e.clientY + 'px';
+  }
+  window.addEventListener('pointerdown', function (e) {
+    var d = document.createElement('div');
+    d.className = 'dot';
+    d.textContent = e.pointerId;
+    document.body.appendChild(d);
+    dots[e.pointerId] = d;
+    put(e);
+    log('DOWN id ' + e.pointerId);
+    refresh();
+  });
+  window.addEventListener('pointermove', put);
+  function end(e, name) {
+    var d = dots[e.pointerId];
+    if (d) { d.remove(); delete dots[e.pointerId]; }
+    if (name === 'CANCEL') cancels++;
+    log(name + ' id ' + e.pointerId);
+    refresh();
+  }
+  window.addEventListener('pointerup', function (e) { end(e, 'up'); });
+  window.addEventListener('pointercancel', function (e) { end(e, 'CANCEL'); });
+  window.addEventListener('blur', function () { log('BLUR (page lost focus)'); });
+  document.addEventListener('visibilitychange', function () { log('visibility: ' + document.visibilityState); });
+  refresh();
+</script>
+</body>
+</html>
