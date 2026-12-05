@@ -1,0 +1,31 @@
+window.CONFIG = {
+  skyColor: 0x9ecae8,
+  groundColor: 0x4f6d4a,
+  walkSpeed: 12,
+  flySpeed: 40,
+  drawDistance: 300,
+  overallQuality: 'medium',
+  graphicsQuality: 'medium',
+  shadowQuality: 'low',
+  cameraDistance: 6.5,
+  cameraHeight: 2.4,
+  lookSensitivity: 0.0055,
+
+  presets: {
+    low: { graphics: 'low', shadows: 'off', drawDistance: 120 },
+    medium: { graphics: 'medium', shadows: 'low', drawDistance: 300 },
+    high: { graphics: 'high', shadows: 'high', drawDistance: 600 }
+  },
+
+  pixelRatios: {
+    low: 1,
+    medium: 1.5,
+    high: 2
+  },
+
+  shadowSizes: {
+    off: 0,
+    low: 512,
+    high: 1024
+  }
+};

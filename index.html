@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>Astana 3D</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="game-container"></div>
+  <div id="look-layer"></div>
+
+  <div id="hud">
+    <div id="status-badge">Пешком • 0 м • 60 FPS</div>
+    <button id="btn-settings" type="button" aria-label="Настройки">⚙</button>
+  </div>
+
+  <div id="joystick-zone">
+    <div id="joystick-base">
+      <div id="joystick-stick"></div>
+    </div>
+  </div>
+
+  <div id="flight-controls">
+    <button id="btn-fly" type="button">Взлёт</button>
+    <div id="alt-buttons" class="hidden">
+      <button id="btn-up" type="button">▲</button>
+      <button id="btn-down" type="button">▼</button>
+    </div>
+  </div>
+
+  <div id="settings-modal" class="hidden">
+    <div id="settings-panel">
+      <div class="settings-header">
+        <h2>Настройки</h2>
+        <button id="btn-close-settings" type="button">✕</button>
+      </div>
+
+      <label class="setting-row">
+        <span>Общее качество</span>
+        <select id="set-overall">
+          <option value="low">Низкое</option>
+          <option value="medium" selected>Среднее</option>
+          <option value="high">Высокое</option>
+        </select>
+      </label>
+
+      <label class="setting-row">
+        <span>Качество графики</span>
+        <select id="set-graphics">
+          <option value="low">Низкое (1x)</option>
+          <option value="medium" selected>Среднее (1.5x)</option>
+          <option value="high">Высокое (2x)</option>
+        </select>
+      </label>
+
+      <label class="setting-row">
+        <span>Тени</span>
+        <select id="set-shadows">
+          <option value="off">Выкл</option>
+          <option value="low" selected>Низкие</option>
+          <option value="high">Высокие</option>
+        </select>
+      </label>
+
+      <label class="setting-col">
+        <div class="label-line">
+          <span>Дальность прорисовки</span>
+          <span id="val-draw">300 м</span>
+        </div>
+        <input id="set-draw" type="range" min="80" max="1000" step="20" value="300">
+      </label>
+
+      <label class="setting-col">
+        <div class="label-line">
+          <span>Скорость бега</span>
+          <span id="val-walk">12 м/с</span>
+        </div>
+        <input id="set-walk" type="range" min="5" max="30" step="1" value="12">
+      </label>
+
+      <label class="setting-col">
+        <div class="label-line">
+          <span>Скорость полёта</span>
+          <span id="val-fly">40 м/с</span>
+        </div>
+        <input id="set-fly" type="range" min="15" max="120" step="5" value="40">
+      </label>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="config.js"></script>
+  <script src="controls.js"></script>
+  <script src="world.js"></script>
+  <script src="player.js"></script>
+  <script src="ui.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
