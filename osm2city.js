@@ -21,7 +21,7 @@
 
   function buildQuery(b) {
     const bb = b.join(',');
-    return '[out:json][timeout:120];(' +
+    return '[out:json][timeout:60];(' +
       `way["building"](${bb});` +
       `relation["building"]["type"="multipolygon"](${bb});` +
       `way["highway"~"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|pedestrian)(_link)?$"](${bb});` +

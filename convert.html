@@ -27,7 +27,7 @@ small{color:#94a3b8}
 <input id="bbox" value="51.110,71.400,51.155,71.465">
 
 <label>На сколько частей делить запрос по каждой оси</label>
-<input id="split" type="number" min="1" max="6" value="3">
+<input id="split" type="number" min="1" max="8" value="6">
 
 <button id="go">1. Скачать из OSM и сконвертировать</button>
 <label>или выбрать уже сохранённый ответ Overpass (.json)</label>
@@ -45,13 +45,19 @@ const log = (s) => { logEl.textContent += s + '\n'; logEl.scrollTop = logEl.scro
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
-  'https://overpass.private.coffee/api/interpreter',
-  'https://overpass.kumi.systems/api/interpreter'
+  'https://lz4.overpass-api.de/api/interpreter',
+  'https://z.overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'
 ];
 let result = null;
 
+function errText(t) {
+  const m = t.match(/<strong[^>]*>Error<\/strong>:?\s*([^<]+)/i) || t.match(/<p[^>]*>\s*([^<]{5,120})/i);
+  return m ? m[1].trim().slice(0, 90) : t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 90);
+}
+
 async function overpass(q) {
-  for (let round = 0; round < 3; round++) {
+  for (let round = 0; round < 5; round++) {
     for (const ep of ENDPOINTS) {
       try {
         const r = await fetch(ep, {
@@ -59,17 +65,21 @@ async function overpass(q) {
           headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
           body: 'data=' + encodeURIComponent(q)
         });
-        if (!r.ok) throw new Error('HTTP ' + r.status);
-        const j = await r.json();
+        const text = await r.text();
+        if (!r.ok) throw new Error('HTTP ' + r.status + (text[0] === '<' ? ' ' + errText(text) : ''));
+        if (text[0] === '<') throw new Error(errText(text));
+        const j = JSON.parse(text);
         if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error(j.remark.slice(0, 80));
         return j.elements || [];
       } catch (e) {
         log('  ' + ep.split('/')[2] + ': ' + e.message);
       }
+      await sleep(1500);
     }
-    await sleep(3000 * (round + 1));
+    log('  жду ' + 8 * (round + 1) + ' с и пробую снова…');
+    await sleep(8000 * (round + 1));
   }
-  throw new Error('Overpass недоступен, попробуй позже');
+  return null;
 }
 
 function parseBBox() {
@@ -98,17 +108,22 @@ $('go').onclick = async () => {
   $('go').disabled = true; $('save').disabled = true; logEl.textContent = '';
   try {
     const [S, W, N, E] = parseBBox();
-    const n = Math.max(1, Math.min(6, parseInt($('split').value) || 1));
+    const n = Math.max(1, Math.min(8, parseInt($('split').value) || 1));
     const map = new Map();
+    const failed = [];
     for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
       const s = S + (N - S) * i / n, nn = S + (N - S) * (i + 1) / n;
       const w = W + (E - W) * j / n, e = W + (E - W) * (j + 1) / n;
-      log('Часть ' + (i * n + j + 1) + ' из ' + n * n + '…');
+      const num = i * n + j + 1;
+      log('Часть ' + num + ' из ' + n * n + '…');
       const els = await overpass(Osm2City.buildQuery([s.toFixed(5), w.toFixed(5), nn.toFixed(5), e.toFixed(5)]));
+      if (!els) { failed.push(num); log('  ЧАСТЬ ' + num + ' ПРОПУЩЕНА'); continue; }
       for (const el of els) map.set(el.type + '/' + el.id, el);
       log('  получено ' + els.length + ', всего ' + map.size);
-      await sleep(1500);
+      await sleep(2500);
     }
+    if (!map.size) throw new Error('Ни одна часть не скачалась. Подожди 10–15 минут и попробуй снова.');
+    if (failed.length) log('ВНИМАНИЕ: пропущены части ' + failed.join(', ') + ' — в городе будут дыры. Запусти ещё раз позже.');
     await run([...map.values()]);
   } catch (e) { log('Ошибка: ' + e.message); }
   $('go').disabled = false;
