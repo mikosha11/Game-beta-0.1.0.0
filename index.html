@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Astana 3D</title>
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="game-container"></div>
@@ -16,7 +16,7 @@
 
   <div id="hud">
     <div id="status-badge">Пешком • 0 м • 60 FPS</div>
-    <button id="btn-settings" type="button" aria-label="Настройки">⚙</button>
+    <button id="btn-settings" type="button" data-tap="settings" aria-label="Настройки">⚙</button>
   </div>
 
   <div id="joystick-zone">
@@ -59,7 +59,7 @@
         <select id="set-graphics">
           <option value="low">Низкое (1x)</option>
           <option value="medium">Среднее (1.5x)</option>
-          <option value="high">Высокое (родное)</option>
+          <option value="high">Высокое (до 2x)</option>
         </select>
       </label>
 
@@ -99,14 +99,14 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="config.js?v=4"></script>
-  <script src="controls.js?v=4"></script>
-  <script src="textures.js?v=4"></script>
-  <script src="collision.js?v=4"></script>
-  <script src="world.js?v=4"></script>
-  <script src="player.js?v=4"></script>
-  <script src="city.js?v=4"></script>
-  <script src="ui.js?v=4"></script>
-  <script src="main.js?v=4"></script>
+  <script src="config.js?v=7"></script>
+  <script src="controls.js?v=7"></script>
+  <script src="textures.js?v=7"></script>
+  <script src="world.js?v=7"></script>
+  <script src="player.js?v=7"></script>
+  <script src="collision.js?v=7"></script>
+  <script src="city.js?v=7"></script>
+  <script src="ui.js?v=7"></script>
+  <script src="main.js?v=7"></script>
 </body>
 </html>

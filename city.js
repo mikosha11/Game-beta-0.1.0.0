@@ -1,6 +1,6 @@
 window.City = (function () {
-  const TILE = 500;
-  const MARGIN = 140;
+  const TILE = 250;
+  const MARGIN = 60;
   const Y_FLAT = 0.06;
   const BAY = 3.2;
   const FLOOR = 3.3;
@@ -8,7 +8,6 @@ window.City = (function () {
   const WALK_DIV = 4;
   const WATER_DIV = 16;
   const SHADOW_RANGE = 220;
-  const LANDMARK_CLEAR = 45;
   const ROAD_W = [16, 14, 13, 10, 8, 6, 6, 5, 4];
   const tiles = new Map();
   const waterRings = [];
@@ -50,7 +49,7 @@ window.City = (function () {
     const key = ix + ',' + iz;
     let t = tiles.get(key);
     if (!t) {
-      t = { ix, iz, x0: ix * TILE, x1: (ix + 1) * TILE, z0: iz * TILE, z1: (iz + 1) * TILE, b: [], r: [], group: null, casters: [], casting: false, d: 0 };
+      t = { ix, iz, x0: ix * TILE, x1: (ix + 1) * TILE, z0: iz * TILE, z1: (iz + 1) * TILE, b: [], r: [], group: null, casters: [], casting: false, building: false, d: 0 };
       tiles.set(key, t);
     }
     return t;
@@ -186,34 +185,50 @@ window.City = (function () {
     return m;
   }
 
-  function buildTile(t) {
+  let job = null;
+
+  function startJob(t) {
+    t.building = true;
+    job = { t, bi: 0, ri: 0, W: layer(true), R: layer(true), w1: layer(false), r1: layer(false), w2: layer(false), r2: layer(false) };
+  }
+
+  function finishJob() {
+    const t = job.t;
     const g = new THREE.Group();
     t.casters = [];
-    if (t.b.length) {
-      const W = layer(true), R = layer(true);
-      for (const b of t.b) addBuilding(b, W, R);
-      const mw = mkMesh(W, mats.wall, 0, true);
-      const mr = mkMesh(R, mats.roof, 0, true);
-      if (mw) { g.add(mw); t.casters.push(mw); }
-      if (mr) { g.add(mr); t.casters.push(mr); }
-    }
-    if (t.r.length) {
-      const w1 = layer(false), r1 = layer(false), w2 = layer(false), r2 = layer(false);
-      for (let i = 0; i + 4 < t.r.length; i += 5) {
-        const type = t.r[i];
-        const bridge = type >= 16;
-        const ty = bridge ? type - 16 : type;
-        if (bridge) addRoadSeg(w2, r2, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
-        else addRoadSeg(w1, r1, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
-      }
-      [[w1, mats.walk, 2], [r1, mats.road, 3], [w2, mats.walk, 4], [r2, mats.road, 5]].forEach(([L, mat, ord]) => {
-        const m = mkMesh(L, mat, ord, true);
-        if (m) g.add(m);
-      });
-    }
+    const mw = mkMesh(job.W, mats.wall, 0, true);
+    const mr = mkMesh(job.R, mats.roof, 0, true);
+    if (mw) { g.add(mw); t.casters.push(mw); }
+    if (mr) { g.add(mr); t.casters.push(mr); }
+    [[job.w1, mats.walk, 2], [job.r1, mats.road, 3], [job.w2, mats.walk, 4], [job.r2, mats.road, 5]].forEach(([L, mat, ord]) => {
+      const m = mkMesh(L, mat, ord, true);
+      if (m) g.add(m);
+    });
     t.casting = false;
+    t.building = false;
     scene.add(g);
     t.group = g;
+    job = null;
+  }
+
+  function stepJob(budgetMs) {
+    const t = job.t;
+    const start = performance.now();
+    while (job.bi < t.b.length) {
+      addBuilding(t.b[job.bi++], job.W, job.R);
+      if ((job.bi & 7) === 0 && performance.now() - start > budgetMs) return;
+    }
+    while (job.ri + 4 < t.r.length) {
+      const i = job.ri;
+      const type = t.r[i];
+      const bridge = type >= 16;
+      const ty = bridge ? type - 16 : type;
+      if (bridge) addRoadSeg(job.w2, job.r2, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
+      else addRoadSeg(job.w1, job.r1, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
+      job.ri += 5;
+      if ((job.ri % 40) === 0 && performance.now() - start > budgetMs) return;
+    }
+    finishJob();
   }
 
   function freeTile(t) {
@@ -225,15 +240,8 @@ window.City = (function () {
     t.casting = false;
   }
 
-  function nearLandmark(x, z) {
-    const L = window.World && World.BAITEREK;
-    if (!L) return false;
-    return Math.hypot(x - L.x, z - L.z) < LANDMARK_CLEAR;
-  }
-
   function addDistrict(data) {
     for (const b of data.b) {
-      if (nearLandmark(b[2] * 0.1, b[3] * 0.1)) continue;
       getTile(b[2] * 0.1, b[3] * 0.1).b.push(b);
       stats.buildings++;
       const cxs = [], czs = [];
@@ -333,8 +341,8 @@ window.City = (function () {
   function update(p, far, dt) {
     if (!ready) return;
     if (Textures.water) {
-      Textures.water.offset.x = (Textures.water.offset.x + (dt || 0) * 0.012) % 1;
-      Textures.water.offset.y = (Textures.water.offset.y + (dt || 0) * 0.007) % 1;
+      Textures.water.offset.x += (dt || 0) * 0.012;
+      Textures.water.offset.y += (dt || 0) * 0.007;
     }
     let best = null, bd = 1e9, pending = 0;
     tiles.forEach((t) => {
@@ -350,13 +358,14 @@ window.City = (function () {
           for (const m of t.casters) m.castShadow = want;
         }
         if (t.d > far * 2 + 800) freeTile(t);
-      } else if (inRange) {
+      } else if (inRange && !t.building) {
         pending++;
         if (t.d < bd) { bd = t.d; best = t; }
       }
     });
-    if (best) buildTile(best);
-    setLoading(pending > 1 ? 'Строю город…' : '');
+    if (!job && best) startJob(best);
+    if (job) stepJob(5);
+    setLoading(pending > 0 || job ? 'Строю город…' : '');
   }
 
   return { init, update, setShadows, stats, _t: { addBuilding, addRoadSeg, layer, pushTri } };

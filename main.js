@@ -6,11 +6,45 @@
   let currentFps = 60;
   let lastShadowOn = null;
   let contextLost = false;
+  let resScale = 1;
+  let adaptTime = 0;
+  let adaptFrames = 0;
+  let goodWindows = 0;
+  let sinceStart = 0;
 
   function resolveRatio(q) {
     const v = CONFIG.pixelRatios[q] || 1;
     const dpr = window.devicePixelRatio || 1;
-    return v === 'native' ? Math.min(dpr, 3) : Math.min(dpr, v);
+    return (v === 'native' ? Math.min(dpr, 2) : Math.min(dpr, v)) * resScale;
+  }
+
+  function applyRatio() {
+    renderer.setPixelRatio(Math.max(0.6, resolveRatio(CONFIG.graphicsQuality)));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  }
+
+  function adapt(rawDt) {
+    sinceStart += rawDt;
+    adaptTime += rawDt;
+    adaptFrames++;
+    if (adaptTime < 1.5) return;
+    const fps = adaptFrames / adaptTime;
+    adaptTime = 0;
+    adaptFrames = 0;
+    if (sinceStart < 6) return;
+    if (fps < 42 && resScale > 0.62) {
+      resScale = Math.max(0.6, resScale * 0.85);
+      goodWindows = 0;
+      applyRatio();
+    } else if (fps > 56) {
+      if (++goodWindows >= 3 && resScale < 1) {
+        resScale = Math.min(1, resScale * 1.1);
+        goodWindows = 0;
+        applyRatio();
+      }
+    } else {
+      goodWindows = 0;
+    }
   }
 
   function init() {
@@ -76,8 +110,8 @@
     applyFog();
     if (kind === 'fog') return;
 
-    renderer.setPixelRatio(resolveRatio(CONFIG.graphicsQuality));
-    renderer.setSize(window.innerWidth, window.innerHeight);
+    resScale = 1;
+    applyRatio();
     Textures.setAnisotropy(CONFIG.anisotropy[CONFIG.graphicsQuality] || 4);
 
     const shadowOn = CONFIG.shadowQuality !== 'off';
@@ -101,7 +135,8 @@
   function loop(now) {
     requestAnimationFrame(loop);
     if (contextLost) return;
-    const dt = Math.max(0, Math.min(0.05, (now - lastTime) / 1000));
+    const rawDt = Math.max(0, (now - lastTime) / 1000);
+    const dt = Math.min(0.05, rawDt);
     lastTime = now;
 
     Player.update(dt, camera);
@@ -109,6 +144,7 @@
     World.update(camera, st.position);
     City.update(st.position, CONFIG.drawDistance + 60, dt);
     renderer.render(scene, camera);
+    adapt(rawDt);
 
     frames++;
     fpsTimer += dt;

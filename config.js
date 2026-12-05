@@ -6,23 +6,23 @@ window.CONFIG = {
   exposure: 1.1,
   walkSpeed: 12,
   flySpeed: 40,
-  drawDistance: 300,
+  drawDistance: 250,
   overallQuality: 'medium',
   graphicsQuality: 'medium',
-  shadowQuality: 'low',
+  shadowQuality: 'off',
   cameraDistance: 6.5,
   cameraHeight: 2.4,
   lookSensitivity: 0.0055,
 
   presets: {
-    low: { graphics: 'low', shadows: 'off', drawDistance: 120 },
-    medium: { graphics: 'medium', shadows: 'low', drawDistance: 300 },
-    high: { graphics: 'high', shadows: 'high', drawDistance: 600 }
+    low: { graphics: 'low', shadows: 'off', drawDistance: 150 },
+    medium: { graphics: 'medium', shadows: 'off', drawDistance: 250 },
+    high: { graphics: 'high', shadows: 'low', drawDistance: 450 }
   },
 
   pixelRatios: {
     low: 1,
-    medium: 1.5,
+    medium: 1.25,
     high: 'native'
   },
 

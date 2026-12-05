@@ -1,5 +1,5 @@
 window.UI = (function () {
-  const STORE_KEY = 'astana.cfg.v2';
+  const STORE_KEY = 'astana.cfg.v3';
   let statusBadge, btnFly, altButtons, modal;
   let setOverall, setGraphics, setShadows, setDraw, setWalk, setFly;
   let valDraw, valWalk, valFly;
@@ -74,13 +74,14 @@ window.UI = (function () {
     loadSaved();
     syncControls();
 
-    document.getElementById('btn-settings').addEventListener('click', () => {
-      Controls.resetAll();
+    const closeModal = () => modal.classList.add('hidden');
+    Controls.taps.settings = () => {
+      Controls.releaseAll();
       modal.classList.remove('hidden');
-    });
-    document.getElementById('btn-close-settings').addEventListener('click', () => {
-      modal.classList.add('hidden');
-    });
+    };
+    const closeBtn = document.getElementById('btn-close-settings');
+    closeBtn.addEventListener('pointerdown', closeModal);
+    closeBtn.addEventListener('click', closeModal);
 
     setOverall.addEventListener('change', () => {
       const p = CONFIG.presets[setOverall.value];
