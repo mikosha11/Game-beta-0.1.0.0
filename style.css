@@ -4,6 +4,8 @@
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
+  -webkit-user-drag: none;
+  touch-action: none;
 }
 
 html, body {
@@ -12,6 +14,7 @@ html, body {
   width: 100%;
   height: 100%;
   overflow: hidden;
+  position: fixed;
   background: #9ecae8;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   touch-action: none;
@@ -26,6 +29,9 @@ html, body {
 
 #game-container canvas {
   display: block;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
 
 #look-layer {
@@ -67,7 +73,7 @@ html, body {
   font-size: 20px;
   display: grid;
   place-items: center;
-  touch-action: manipulation;
+  touch-action: none;
 }
 
 #joystick-zone {
@@ -261,4 +267,15 @@ input[type="range"] {
   border-radius: 999px;
   font-size: 13px;
   pointer-events: none;
+}
+
+#settings-modal, #settings-modal * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+#settings-panel, #settings-panel * {
+  touch-action: pan-y;
+}
+#settings-panel input[type="range"] {
+  touch-action: pan-y;
 }

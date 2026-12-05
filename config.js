@@ -3,6 +3,7 @@ window.CONFIG = {
   cityFiles: ['city_center.json'],
   skyColor: 0x9ecae8,
   groundColor: 0x6f8a5a,
+  exposure: 1.1,
   walkSpeed: 12,
   flySpeed: 40,
   drawDistance: 300,
@@ -22,12 +23,18 @@ window.CONFIG = {
   pixelRatios: {
     low: 1,
     medium: 1.5,
-    high: 2
+    high: 'native'
+  },
+
+  anisotropy: {
+    low: 2,
+    medium: 4,
+    high: 16
   },
 
   shadowSizes: {
     off: 0,
-    low: 512,
-    high: 1024
+    low: 1024,
+    high: 2048
   }
 };

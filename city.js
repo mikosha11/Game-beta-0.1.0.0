@@ -2,22 +2,38 @@ window.City = (function () {
   const TILE = 500;
   const MARGIN = 140;
   const Y_FLAT = 0.06;
+  const BAY = 3.2;
+  const FLOOR = 3.3;
+  const ROAD_V = 8;
+  const WALK_DIV = 4;
+  const WATER_DIV = 16;
+  const SHADOW_RANGE = 220;
   const ROAD_W = [16, 14, 13, 10, 8, 6, 6, 5, 4];
   const tiles = new Map();
   const waterRings = [];
   const waterLines = [];
   const stats = { buildings: 0, segments: 0 };
-  let scene, mats, loadingEl, ready = false, lastText = null, waterMesh = null;
+  let scene, mats, loadingEl, ready = false, lastText = null, waterMesh = null, shadowsOn = true;
+
+  const lin = (v) => Math.pow(v, 2.2);
 
   function makeMats() {
-    const flat = (color, off) => new THREE.MeshLambertMaterial({
-      color, polygonOffset: true, polygonOffsetFactor: off, polygonOffsetUnits: off, depthWrite: false
-    });
+    const flatOpts = (extra) => Object.assign({
+      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false
+    }, extra);
     return {
-      bld: new THREE.MeshLambertMaterial({ vertexColors: true }),
-      road: flat(0x474b52, -2),
-      bridge: flat(0x5d6168, -2),
-      water: flat(0x3f7fb5, -2)
+      wall: new THREE.MeshLambertMaterial({ map: Textures.facade, vertexColors: true, side: THREE.DoubleSide }),
+      roof: new THREE.MeshLambertMaterial({ map: Textures.roof, vertexColors: true }),
+      walk: new THREE.MeshLambertMaterial(flatOpts({ map: Textures.walk })),
+      road: new THREE.MeshLambertMaterial(flatOpts({ map: Textures.road })),
+      water: new THREE.MeshPhongMaterial(flatOpts({
+        map: Textures.water,
+        envMap: Textures.skyEnv,
+        reflectivity: 0.55,
+        combine: THREE.MixOperation,
+        specular: 0xaaccff,
+        shininess: 90
+      }))
     };
   }
 
@@ -33,39 +49,77 @@ window.City = (function () {
     const key = ix + ',' + iz;
     let t = tiles.get(key);
     if (!t) {
-      t = { ix, iz, x0: ix * TILE, x1: (ix + 1) * TILE, z0: iz * TILE, z1: (iz + 1) * TILE, b: [], r: [], group: null, d: 0 };
+      t = { ix, iz, x0: ix * TILE, x1: (ix + 1) * TILE, z0: iz * TILE, z1: (iz + 1) * TILE, b: [], r: [], group: null, casters: [], casting: false, d: 0 };
       tiles.set(key, t);
     }
     return t;
   }
 
-  function pushFlat(pos, nor, col, ax, az, bx, bz, cx, cz, y, c) {
-    let cr = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
-    if (cr < 0) { const tx = bx, tz = bz; bx = cx; bz = cz; cx = tx; cz = tz; }
-    pos.push(ax, y, az, bx, y, bz, cx, y, cz);
-    nor.push(0, 1, 0, 0, 1, 0, 0, 1, 0);
-    if (col) col.push(c[0], c[1], c[2], c[0], c[1], c[2], c[0], c[1], c[2]);
+  function layer(withColor) {
+    return { pos: [], nor: [], uv: [], col: withColor ? [] : null };
   }
 
-  function addSeg(pos, nor, w, x1, z1, x2, z2) {
+  function pushTri(L, ax, ay, az, bx, by, bz, cx, cy, cz, ua, va, ub, vb, uc, vc, nx, ny, nz, c) {
+    const ux = bx - ax, uy = by - ay, uz = bz - az;
+    const vx = cx - ax, vy = cy - ay, vz = cz - az;
+    const kx = uy * vz - uz * vy, ky = uz * vx - ux * vz, kz = ux * vy - uy * vx;
+    if (kx * nx + ky * ny + kz * nz < 0) {
+      let t = bx; bx = cx; cx = t;
+      t = by; by = cy; cy = t;
+      t = bz; bz = cz; cz = t;
+      t = ub; ub = uc; uc = t;
+      t = vb; vb = vc; vc = t;
+    }
+    L.pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+    L.nor.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
+    L.uv.push(ua, va, ub, vb, uc, vc);
+    if (L.col) L.col.push(c[0], c[1], c[2], c[0], c[1], c[2], c[0], c[1], c[2]);
+  }
+
+  function flatTri(L, ax, az, bx, bz, cx, cz, div) {
+    pushTri(L, ax, Y_FLAT, az, bx, Y_FLAT, bz, cx, Y_FLAT, cz,
+      ax / div, az / div, bx / div, bz / div, cx / div, cz / div, 0, 1, 0, null);
+  }
+
+  function ribbon(L, sx, sz, ex, ez, dx, dz, width, mode, len, div) {
+    const hw = width / 2;
+    const nx = -dz * hw, nz = dx * hw;
+    const ax = sx + nx, az = sz + nz, bx = ex + nx, bz = ez + nz;
+    const cx = ex - nx, cz = ez - nz, qx = sx - nx, qz = sz - nz;
+    if (mode === 'seg') {
+      const v1 = len / ROAD_V;
+      pushTri(L, ax, Y_FLAT, az, bx, Y_FLAT, bz, cx, Y_FLAT, cz, 0, 0, 0, v1, 1, v1, 0, 1, 0, null);
+      pushTri(L, ax, Y_FLAT, az, cx, Y_FLAT, cz, qx, Y_FLAT, qz, 0, 0, 1, v1, 1, 0, 0, 1, 0, null);
+    } else {
+      flatTri(L, ax, az, bx, bz, cx, cz, div);
+      flatTri(L, ax, az, cx, cz, qx, qz, div);
+    }
+  }
+
+  function addRoadSeg(Lwalk, Lroad, type, x1, z1, x2, z2) {
     let dx = x2 - x1, dz = z2 - z1;
     const len = Math.hypot(dx, dz);
     if (len < 0.01) return;
     dx /= len; dz /= len;
-    const e = w * 0.25, hw = w / 2;
-    const ax = x1 - dx * e, az = z1 - dz * e, bx = x2 + dx * e, bz = z2 + dz * e;
-    const nx = -dz * hw, nz = dx * hw;
-    pushFlat(pos, nor, null, ax + nx, az + nz, bx + nx, bz + nz, bx - nx, bz - nz, Y_FLAT);
-    pushFlat(pos, nor, null, ax + nx, az + nz, bx - nx, bz - nz, ax - nx, az - nz, Y_FLAT);
+    const w = ROAD_W[type] || 6;
+    const e = w * 0.25;
+    const sx = x1 - dx * e, sz = z1 - dz * e, ex = x2 + dx * e, ez = z2 + dz * e;
+    const L = len + 2 * e;
+    if (type === 8) {
+      ribbon(Lwalk, sx, sz, ex, ez, dx, dz, w, 'world', L, WALK_DIV);
+    } else {
+      ribbon(Lwalk, sx, sz, ex, ez, dx, dz, w + 3, 'world', L, WALK_DIV);
+      ribbon(Lroad, sx, sz, ex, ez, dx, dz, w, 'seg', L, 1);
+    }
   }
 
   function wallColor(h, v) {
-    const base = h < 9 ? [0.85, 0.78, 0.64] : h < 30 ? [0.78, 0.8, 0.83] : [0.56, 0.7, 0.8];
-    const k = 0.88 + v * 0.2;
-    return [base[0] * k, base[1] * k, base[2] * k];
+    const base = h < 9 ? [0.9, 0.82, 0.68] : h < 30 ? [0.84, 0.86, 0.9] : [0.7, 0.82, 0.92];
+    const k = 0.9 + v * 0.2;
+    return [lin(Math.min(1, base[0] * k)), lin(Math.min(1, base[1] * k)), lin(Math.min(1, base[2] * k))];
   }
 
-  function addBuilding(b, pos, nor, col) {
+  function addBuilding(b, W, R) {
     const h = b[0] * 0.1;
     const xs = [], zs = [];
     let x = 0, z = 0;
@@ -84,8 +138,13 @@ window.City = (function () {
 
     const hash = (((b[2] * 73856093) ^ (b[3] * 19349663)) >>> 0) % 1000 / 1000;
     const wc = wallColor(h, hash);
-    const rc = [wc[0] * 0.8, wc[1] * 0.8, wc[2] * 0.8];
+    const rc = [wc[0] * 0.55, wc[1] * 0.55, wc[2] * 0.55];
+    const par = h > 30 ? 0.9 : 0.5;
+    const H = h + par;
+    const nf = Math.max(1, Math.round(h / FLOOR));
+    const vTop = H / (h / nf);
 
+    let cum = 0;
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const x1 = xs[i], z1 = zs[i], x2 = xs[j], z2 = zs[j];
@@ -93,26 +152,30 @@ window.City = (function () {
       const len = Math.hypot(dx, dz);
       if (len < 0.01) continue;
       const nx = -dz / len, nz = dx / len;
-      pos.push(x1, 0, z1, x2, 0, z2, x2, h, z2, x1, 0, z1, x2, h, z2, x1, h, z1);
-      for (let k = 0; k < 6; k++) {
-        nor.push(nx, 0, nz);
-        col.push(wc[0], wc[1], wc[2]);
-      }
+      const nb = Math.max(1, Math.round(len / BAY));
+      const u0 = cum, u1 = cum + nb;
+      cum = u1;
+      pushTri(W, x1, 0, z1, x2, 0, z2, x2, H, z2, u0, 0, u1, 0, u1, vTop, nx, 0, nz, wc);
+      pushTri(W, x1, 0, z1, x2, H, z2, x1, H, z1, u0, 0, u1, vTop, u0, vTop, nx, 0, nz, wc);
     }
 
     const contour = [];
     for (let i = 0; i < n; i++) contour.push(new THREE.Vector2(xs[i], zs[i]));
     const faces = THREE.ShapeUtils.triangulateShape(contour, []);
     for (const f of faces) {
-      pushFlat(pos, nor, col, xs[f[0]], zs[f[0]], xs[f[1]], zs[f[1]], xs[f[2]], zs[f[2]], h, rc);
+      const a = f[0], bb = f[1], c = f[2];
+      pushTri(R, xs[a], h, zs[a], xs[bb], h, zs[bb], xs[c], h, zs[c],
+        xs[a] / 6, zs[a] / 6, xs[bb] / 6, zs[bb] / 6, xs[c] / 6, zs[c] / 6, 0, 1, 0, rc);
     }
   }
 
-  function mkMesh(pos, nor, col, mat, order, receive) {
+  function mkMesh(L, mat, order, receive) {
+    if (!L.pos.length) return null;
     const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
-    if (col) geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(L.pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(L.nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(L.uv, 2));
+    if (L.col) geo.setAttribute('color', new THREE.Float32BufferAttribute(L.col, 3));
     geo.computeBoundingSphere();
     const m = new THREE.Mesh(geo, mat);
     m.renderOrder = order;
@@ -124,23 +187,30 @@ window.City = (function () {
 
   function buildTile(t) {
     const g = new THREE.Group();
+    t.casters = [];
     if (t.b.length) {
-      const pos = [], nor = [], col = [];
-      for (const b of t.b) addBuilding(b, pos, nor, col);
-      if (pos.length) g.add(mkMesh(pos, nor, col, mats.bld, 0, true));
+      const W = layer(true), R = layer(true);
+      for (const b of t.b) addBuilding(b, W, R);
+      const mw = mkMesh(W, mats.wall, 0, true);
+      const mr = mkMesh(R, mats.roof, 0, true);
+      if (mw) { g.add(mw); t.casters.push(mw); }
+      if (mr) { g.add(mr); t.casters.push(mr); }
     }
     if (t.r.length) {
-      const p1 = [], n1 = [], p2 = [], n2 = [];
+      const w1 = layer(false), r1 = layer(false), w2 = layer(false), r2 = layer(false);
       for (let i = 0; i + 4 < t.r.length; i += 5) {
         const type = t.r[i];
         const bridge = type >= 16;
-        const w = ROAD_W[bridge ? type - 16 : type] || 6;
-        if (bridge) addSeg(p2, n2, w, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
-        else addSeg(p1, n1, w, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
+        const ty = bridge ? type - 16 : type;
+        if (bridge) addRoadSeg(w2, r2, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
+        else addRoadSeg(w1, r1, ty, t.r[i + 1], t.r[i + 2], t.r[i + 3], t.r[i + 4]);
       }
-      if (p1.length) g.add(mkMesh(p1, n1, null, mats.road, 2, true));
-      if (p2.length) g.add(mkMesh(p2, n2, null, mats.bridge, 3, true));
+      [[w1, mats.walk, 2], [r1, mats.road, 3], [w2, mats.walk, 4], [r2, mats.road, 5]].forEach(([L, mat, ord]) => {
+        const m = mkMesh(L, mat, ord, true);
+        if (m) g.add(m);
+      });
     }
+    t.casting = false;
     scene.add(g);
     t.group = g;
   }
@@ -150,6 +220,8 @@ window.City = (function () {
     t.group.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     scene.remove(t.group);
     t.group = null;
+    t.casters = [];
+    t.casting = false;
   }
 
   function addDistrict(data) {
@@ -186,24 +258,29 @@ window.City = (function () {
   }
 
   function buildWater() {
-    const pos = [], nor = [];
+    const L = layer(false);
     for (const ring of waterRings) {
       if (ring.length < 3) continue;
       const contour = ring.map((p) => new THREE.Vector2(p[0], p[1]));
       const faces = THREE.ShapeUtils.triangulateShape(contour, []);
       for (const f of faces) {
         const a = ring[f[0]], b = ring[f[1]], c = ring[f[2]];
-        pushFlat(pos, nor, null, a[0], a[1], b[0], b[1], c[0], c[1], Y_FLAT);
+        flatTri(L, a[0], a[1], b[0], b[1], c[0], c[1], WATER_DIV);
       }
     }
     for (const l of waterLines) {
       for (let i = 0; i + 1 < l.pts.length; i++) {
-        addSeg(pos, nor, l.w, l.pts[i][0], l.pts[i][1], l.pts[i + 1][0], l.pts[i + 1][1]);
+        const p = l.pts[i], q = l.pts[i + 1];
+        let dx = q[0] - p[0], dz = q[1] - p[1];
+        const len = Math.hypot(dx, dz);
+        if (len < 0.01) continue;
+        dx /= len; dz /= len;
+        ribbon(L, p[0] - dx * l.w * 0.25, p[1] - dz * l.w * 0.25, q[0] + dx * l.w * 0.25, q[1] + dz * l.w * 0.25,
+          dx, dz, l.w, 'world', len, WATER_DIV);
       }
     }
-    if (!pos.length) return;
-    waterMesh = mkMesh(pos, nor, null, mats.water, 1, true);
-    scene.add(waterMesh);
+    waterMesh = mkMesh(L, mats.water, 1, true);
+    if (waterMesh) scene.add(waterMesh);
   }
 
   async function init(sc, files, origin) {
@@ -234,8 +311,16 @@ window.City = (function () {
     if (ready) setTimeout(() => { if (!msg) setLoading(''); }, 3500);
   }
 
-  function update(p, far) {
+  function setShadows(on) {
+    shadowsOn = !!on;
+  }
+
+  function update(p, far, dt) {
     if (!ready) return;
+    if (Textures.water) {
+      Textures.water.offset.x += (dt || 0) * 0.012;
+      Textures.water.offset.y += (dt || 0) * 0.007;
+    }
     let best = null, bd = 1e9, pending = 0;
     tiles.forEach((t) => {
       const dx = Math.max(t.x0 - p.x, 0, p.x - t.x1);
@@ -244,6 +329,11 @@ window.City = (function () {
       const inRange = t.d < far + MARGIN;
       if (t.group) {
         t.group.visible = inRange;
+        const want = shadowsOn && t.d < SHADOW_RANGE;
+        if (want !== t.casting) {
+          t.casting = want;
+          for (const m of t.casters) m.castShadow = want;
+        }
         if (t.d > far * 2 + 800) freeTile(t);
       } else if (inRange) {
         pending++;
@@ -254,5 +344,5 @@ window.City = (function () {
     setLoading(pending > 1 ? 'Строю город…' : '');
   }
 
-  return { init, update, stats, _t: { addBuilding, addSeg, pushFlat } };
+  return { init, update, setShadows, stats, _t: { addBuilding, addRoadSeg, layer, pushTri } };
 })();

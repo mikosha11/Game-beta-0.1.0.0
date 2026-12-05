@@ -11,26 +11,27 @@ window.Player = (function () {
   const flyDir = new THREE.Vector3();
   const FLY_NEUTRAL_PITCH = 0.2;
   const FLY_DEADZONE = 0.06;
+  const lin = (hex) => new THREE.Color(hex).convertSRGBToLinear();
 
   function init(scene) {
     const group = new THREE.Group();
 
     const bodyGeo = new THREE.CylinderGeometry(0.45, 0.45, 1.3, 10);
-    const bodyMat = new THREE.MeshLambertMaterial({ color: 0x0284c7 });
+    const bodyMat = new THREE.MeshLambertMaterial({ color: lin(0x0284c7) });
     const body = new THREE.Mesh(bodyGeo, bodyMat);
     body.position.y = 0.85;
     body.castShadow = true;
     group.add(body);
 
     const headGeo = new THREE.SphereGeometry(0.32, 10, 10);
-    const headMat = new THREE.MeshLambertMaterial({ color: 0xfde68a });
+    const headMat = new THREE.MeshLambertMaterial({ color: lin(0xfde68a) });
     const head = new THREE.Mesh(headGeo, headMat);
     head.position.y = 1.78;
     head.castShadow = true;
     group.add(head);
 
     const noseGeo = new THREE.BoxGeometry(0.2, 0.2, 0.4);
-    const noseMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const noseMat = new THREE.MeshLambertMaterial({ color: lin(0xffffff) });
     const nose = new THREE.Mesh(noseGeo, noseMat);
     nose.position.set(0, 1.78, -0.35);
     group.add(nose);

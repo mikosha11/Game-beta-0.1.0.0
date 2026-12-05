@@ -7,7 +7,33 @@
   let lastShadowOn = null;
   let contextLost = false;
 
+  function resolveRatio(q) {
+    const v = CONFIG.pixelRatios[q] || 1;
+    const dpr = window.devicePixelRatio || 1;
+    return v === 'native' ? Math.min(dpr, 3) : Math.min(dpr, v);
+  }
+
   function init() {
+    renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = CONFIG.exposure;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.setPixelRatio(resolveRatio(CONFIG.graphicsQuality));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.domElement.style.touchAction = 'none';
+    document.getElementById('game-container').appendChild(renderer.domElement);
+
+    renderer.domElement.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      contextLost = true;
+    });
+    renderer.domElement.addEventListener('webglcontextrestored', () => {
+      location.reload();
+    });
+
+    Textures.init(renderer);
+
     scene = new THREE.Scene();
     scene.background = new THREE.Color(CONFIG.skyColor);
     scene.fog = new THREE.Fog(CONFIG.skyColor, 135, CONFIG.drawDistance);
@@ -18,19 +44,6 @@
       0.4,
       CONFIG.drawDistance + 60
     );
-
-    renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.shadowMap.type = THREE.PCFShadowMap;
-    document.getElementById('game-container').appendChild(renderer.domElement);
-
-    renderer.domElement.addEventListener('webglcontextlost', (e) => {
-      e.preventDefault();
-      contextLost = true;
-    });
-    renderer.domElement.addEventListener('webglcontextrestored', () => {
-      location.reload();
-    });
 
     World.init(scene);
     Player.init(scene);
@@ -46,10 +59,6 @@
 
     window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', () => setTimeout(onResize, 250));
-    document.addEventListener('visibilitychange', () => {
-      if (document.hidden) Controls.resetAll();
-    });
-    window.addEventListener('blur', () => Controls.resetAll());
 
     requestAnimationFrame(loop);
   }
@@ -67,12 +76,14 @@
     applyFog();
     if (kind === 'fog') return;
 
-    const targetRatio = CONFIG.pixelRatios[CONFIG.graphicsQuality] || 1;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, targetRatio));
+    renderer.setPixelRatio(resolveRatio(CONFIG.graphicsQuality));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    Textures.setAnisotropy(CONFIG.anisotropy[CONFIG.graphicsQuality] || 4);
 
     const shadowOn = CONFIG.shadowQuality !== 'off';
     renderer.shadowMap.enabled = shadowOn;
     World.setShadowQuality(CONFIG.shadowQuality);
+    City.setShadows(shadowOn);
     if (lastShadowOn !== shadowOn) {
       lastShadowOn = shadowOn;
       scene.traverse((o) => {
@@ -95,10 +106,8 @@
 
     Player.update(dt, camera);
     const st = Player.getState();
-    World.updateSunTarget(st.position);
-    World.updateGround(st.position);
-
-    City.update(st.position, CONFIG.drawDistance + 60);
+    World.update(camera, st.position);
+    City.update(st.position, CONFIG.drawDistance + 60, dt);
     renderer.render(scene, camera);
 
     frames++;
@@ -107,7 +116,7 @@
       currentFps = Math.round(frames / fpsTimer);
       frames = 0;
       fpsTimer = 0;
-      UI.updateStatus(st.isFlying, st.altitude, currentFps, renderer.info.render.calls);
+      UI.updateStatus(st.isFlying, st.altitude, currentFps, renderer.info.render.calls, Controls.touchCount());
     }
   }
 

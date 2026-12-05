@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="format-detection" content="telephone=no">
   <meta name="theme-color" content="#9ecae8">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <title>Astana 3D</title>
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <div id="game-container"></div>
@@ -25,10 +26,10 @@
   </div>
 
   <div id="flight-controls">
-    <button id="btn-fly" type="button">Взлёт</button>
+    <button id="btn-fly" type="button" data-tap="fly">Взлёт</button>
     <div id="alt-buttons" class="hidden">
-      <button id="btn-up" type="button">▲</button>
-      <button id="btn-down" type="button">▼</button>
+      <button id="btn-up" type="button" data-hold="ascend">▲</button>
+      <button id="btn-down" type="button" data-hold="descend">▼</button>
     </div>
   </div>
 
@@ -58,7 +59,7 @@
         <select id="set-graphics">
           <option value="low">Низкое (1x)</option>
           <option value="medium">Среднее (1.5x)</option>
-          <option value="high">Высокое (2x)</option>
+          <option value="high">Высокое (родное)</option>
         </select>
       </label>
 
@@ -98,12 +99,13 @@
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="config.js?v=3"></script>
-  <script src="controls.js?v=3"></script>
-  <script src="world.js?v=3"></script>
-  <script src="player.js?v=3"></script>
-  <script src="city.js?v=3"></script>
-  <script src="ui.js?v=3"></script>
-  <script src="main.js?v=3"></script>
+  <script src="config.js?v=4"></script>
+  <script src="controls.js?v=4"></script>
+  <script src="textures.js?v=4"></script>
+  <script src="world.js?v=4"></script>
+  <script src="player.js?v=4"></script>
+  <script src="city.js?v=4"></script>
+  <script src="ui.js?v=4"></script>
+  <script src="main.js?v=4"></script>
 </body>
 </html>

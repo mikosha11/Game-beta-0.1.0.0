@@ -33,6 +33,7 @@ small{color:#94a3b8}
 <label>или выбрать уже сохранённый ответ Overpass (.json)</label>
 <input id="file" type="file" accept=".json,application/json">
 
+<button id="clr" style="background:#475569">Очистить сохранённые части</button>
 <pre id="log"></pre>
 <canvas id="prev" width="520" height="520"></canvas>
 <button id="save" disabled>2. Скачать файл района</button>
@@ -82,6 +83,34 @@ async function overpass(q) {
   return null;
 }
 
+
+function idb() {
+  return new Promise((res, rej) => {
+    const rq = indexedDB.open('osmparts', 1);
+    rq.onupgradeneeded = () => rq.result.createObjectStore('p');
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function cacheGet(k) {
+  try {
+    const db = await idb();
+    return await new Promise((res) => { const r = db.transaction('p').objectStore('p').get(k); r.onsuccess = () => res(r.result || null); r.onerror = () => res(null); });
+  } catch (e) { return null; }
+}
+async function cacheSet(k, v) {
+  try {
+    const db = await idb();
+    await new Promise((res) => { const t = db.transaction('p', 'readwrite'); t.objectStore('p').put(v, k); t.oncomplete = res; t.onerror = res; });
+  } catch (e) {}
+}
+async function cacheClear() {
+  try {
+    const db = await idb();
+    await new Promise((res) => { const t = db.transaction('p', 'readwrite'); t.objectStore('p').clear(); t.oncomplete = res; t.onerror = res; });
+  } catch (e) {}
+}
+
 function parseBBox() {
   const b = $('bbox').value.split(',').map(Number);
   if (b.length !== 4 || b.some((v) => !isFinite(v)) || b[0] >= b[2] || b[1] >= b[3]) throw new Error('Неверная рамка');
@@ -115,19 +144,28 @@ $('go').onclick = async () => {
       const s = S + (N - S) * i / n, nn = S + (N - S) * (i + 1) / n;
       const w = W + (E - W) * j / n, e = W + (E - W) * (j + 1) / n;
       const num = i * n + j + 1;
-      log('Часть ' + num + ' из ' + n * n + '…');
-      const els = await overpass(Osm2City.buildQuery([s.toFixed(5), w.toFixed(5), nn.toFixed(5), e.toFixed(5)]));
-      if (!els) { failed.push(num); log('  ЧАСТЬ ' + num + ' ПРОПУЩЕНА'); continue; }
+      const ckey = [S, W, N, E, n, i, j].join('|');
+      let els = await cacheGet(ckey);
+      if (els) {
+        log('Часть ' + num + ' из ' + n * n + ': уже скачана раньше');
+      } else {
+        log('Часть ' + num + ' из ' + n * n + '…');
+        els = await overpass(Osm2City.buildQuery([s.toFixed(5), w.toFixed(5), nn.toFixed(5), e.toFixed(5)]));
+        if (!els) { failed.push(num); log('  ЧАСТЬ ' + num + ' ПРОПУЩЕНА'); await sleep(4000); continue; }
+        await cacheSet(ckey, els);
+        await sleep(4000);
+      }
       for (const el of els) map.set(el.type + '/' + el.id, el);
       log('  получено ' + els.length + ', всего ' + map.size);
-      await sleep(2500);
     }
     if (!map.size) throw new Error('Ни одна часть не скачалась. Подожди 10–15 минут и попробуй снова.');
-    if (failed.length) log('ВНИМАНИЕ: пропущены части ' + failed.join(', ') + ' — в городе будут дыры. Запусти ещё раз позже.');
+    if (failed.length) log('ВНИМАНИЕ: пропущены части ' + failed.join(', ') + ' — в городе будут дыры. Нажми кнопку 1 ещё раз позже: скачанные части не качаются заново, только пропущенные.');
     await run([...map.values()]);
   } catch (e) { log('Ошибка: ' + e.message); }
   $('go').disabled = false;
 };
+
+$('clr').onclick = async () => { await cacheClear(); log('Сохранённые части удалены.'); };
 
 $('file').onchange = async (ev) => {
   const f = ev.target.files[0];

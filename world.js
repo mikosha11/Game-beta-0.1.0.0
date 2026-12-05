@@ -1,15 +1,17 @@
 window.World = (function () {
-  let sunLight, ground;
+  const GRASS_TILE = 24;
+  let sunLight, ground, sky;
 
   function init(scene) {
-    const ambient = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.75);
-    scene.add(ambient);
+    scene.add(new THREE.HemisphereLight(0xdbeafe, 0x6b7a55, 0.95));
 
-    sunLight = new THREE.DirectionalLight(0xfffbeb, 0.9);
+    sunLight = new THREE.DirectionalLight(0xfff1d6, 1.45);
     sunLight.position.set(80, 140, 60);
     sunLight.castShadow = true;
     sunLight.shadow.camera.near = 10;
     sunLight.shadow.camera.far = 350;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.radius = 2;
     const d = 120;
     sunLight.shadow.camera.left = -d;
     sunLight.shadow.camera.right = d;
@@ -18,30 +20,50 @@ window.World = (function () {
     scene.add(sunLight);
     scene.add(sunLight.target);
 
-    const groundGeo = new THREE.PlaneGeometry(2400, 2400);
-    const groundMat = new THREE.MeshLambertMaterial({
-      color: CONFIG.groundColor,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1
-    });
-    ground = new THREE.Mesh(groundGeo, groundMat);
+    const size = 2400;
+    Textures.grass.repeat.set(size / GRASS_TILE, size / GRASS_TILE);
+    ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(size, size),
+      new THREE.MeshLambertMaterial({
+        map: Textures.grass,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1
+      })
+    );
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
+
+    sky = new THREE.Mesh(
+      new THREE.SphereGeometry(10, 24, 16),
+      new THREE.MeshBasicMaterial({
+        map: Textures.sky,
+        side: THREE.BackSide,
+        depthWrite: false,
+        depthTest: false,
+        fog: false,
+        toneMapped: false
+      })
+    );
+    sky.renderOrder = -1000;
+    sky.frustumCulled = false;
+    scene.add(sky);
   }
 
-  function updateSunTarget(playerPos) {
+  function update(camera, p) {
     if (!sunLight) return;
-    sunLight.position.set(playerPos.x + 80, playerPos.y + 140, playerPos.z + 60);
-    sunLight.target.position.copy(playerPos);
+    sunLight.position.set(p.x + 80, p.y + 140, p.z + 60);
+    sunLight.target.position.copy(p);
     sunLight.target.updateMatrixWorld();
-  }
 
-  function updateGround(playerPos) {
-    if (!ground) return;
-    ground.position.x = playerPos.x;
-    ground.position.z = playerPos.z;
+    ground.position.x = p.x;
+    ground.position.z = p.z;
+    const m = Textures.grass;
+    m.offset.x = ((p.x / GRASS_TILE) % 1 + 1) % 1;
+    m.offset.y = ((-p.z / GRASS_TILE) % 1 + 1) % 1;
+
+    sky.position.copy(camera.position);
   }
 
   function setShadowQuality(quality) {
@@ -57,5 +79,5 @@ window.World = (function () {
     }
   }
 
-  return { init, updateSunTarget, updateGround, setShadowQuality };
+  return { init, update, setShadowQuality };
 })();

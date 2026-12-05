@@ -9,64 +9,35 @@ window.Controls = (function () {
     onToggleFly: null
   };
 
-  let joyPointerId = null;
-  let lookPointerId = null;
-  let lookLastX = 0;
-  let lookLastY = 0;
-  const holdIds = { ascend: null, descend: null };
-  const END_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture'];
-
+  const active = new Map();
+  const holdCount = Object.create(null);
+  const taps = Object.create(null);
+  const touchDown = new Set();
+  let joyId = null;
   let joyZone, joyBase, joyStick, lookLayer;
-  let btnFly, btnUp, btnDown;
   const maxRadius = 42;
   const STICK_HOME = 'translate(-50%, -50%)';
 
-  function init(onToggleFly) {
-    state.onToggleFly = onToggleFly;
-    joyZone = document.getElementById('joystick-zone');
-    joyBase = document.getElementById('joystick-base');
-    joyStick = document.getElementById('joystick-stick');
-    lookLayer = document.getElementById('look-layer');
-    btnFly = document.getElementById('btn-fly');
-    btnUp = document.getElementById('btn-up');
-    btnDown = document.getElementById('btn-down');
-
-    bindJoystick();
-    bindLook();
-    bindButtons();
+  function safeCapture(el, id) {
+    try { el.setPointerCapture(id); } catch (_) {}
   }
 
-  function safeCapture(el, pointerId) {
+  function safeRelease(el, id) {
     try {
-      el.setPointerCapture(pointerId);
+      if (el.hasPointerCapture && el.hasPointerCapture(id)) el.releasePointerCapture(id);
     } catch (_) {}
   }
 
-  function bindJoystick() {
-    joyZone.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (joyPointerId !== null) return;
-      joyPointerId = e.pointerId;
-      safeCapture(joyZone, e.pointerId);
-      updateJoystick(e.clientX, e.clientY);
-    });
-
-    joyZone.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== joyPointerId) return;
-      e.preventDefault();
-      updateJoystick(e.clientX, e.clientY);
-    });
-
-    const resetJoy = (e) => {
-      if (e.pointerId !== joyPointerId) return;
-      joyPointerId = null;
-      state.moveX = 0;
-      state.moveY = 0;
-      joyStick.style.transform = STICK_HOME;
-    };
-
-    END_EVENTS.forEach((t) => joyZone.addEventListener(t, resetJoy));
+  function classify(target) {
+    if (!target || !target.closest) return null;
+    if (target.closest('#settings-modal')) return null;
+    const hold = target.closest('[data-hold]');
+    if (hold) return { role: 'hold', el: hold, name: hold.dataset.hold };
+    const tap = target.closest('[data-tap]');
+    if (tap) return { role: 'tap', el: tap, name: tap.dataset.tap };
+    if (target.closest('#joystick-zone')) return { role: 'joy', el: joyZone };
+    if (target.closest('#look-layer')) return { role: 'look', el: lookLayer };
+    return null;
   }
 
   function updateJoystick(clientX, clientY) {
@@ -76,91 +47,145 @@ window.Controls = (function () {
     let dx = clientX - cx;
     let dy = clientY - cy;
     const dist = Math.hypot(dx, dy);
-
     if (dist > maxRadius) {
       dx = (dx / dist) * maxRadius;
       dy = (dy / dist) * maxRadius;
     }
-
     joyStick.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
     state.moveX = dx / maxRadius;
     state.moveY = -dy / maxRadius;
   }
 
-  function bindLook() {
-    lookLayer.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      if (lookPointerId !== null) return;
-      lookPointerId = e.pointerId;
-      lookLastX = e.clientX;
-      lookLastY = e.clientY;
-      safeCapture(lookLayer, e.pointerId);
-    });
+  function onDown(e) {
+    touchDown.add(e.pointerId);
+    if (active.has(e.pointerId)) return;
+    const c = classify(e.target);
+    if (!c) return;
+    if (e.cancelable) e.preventDefault();
+    if (c.role === 'joy') {
+      if (joyId !== null) return;
+      joyId = e.pointerId;
+    }
+    active.set(e.pointerId, { role: c.role, el: c.el, name: c.name, x: e.clientX, y: e.clientY });
+    safeCapture(c.el, e.pointerId);
 
-    lookLayer.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== lookPointerId) return;
-      state.lookDeltaX += e.clientX - lookLastX;
-      state.lookDeltaY += e.clientY - lookLastY;
-      lookLastX = e.clientX;
-      lookLastY = e.clientY;
-    });
-
-    const resetLook = (e) => {
-      if (e.pointerId !== lookPointerId) return;
-      lookPointerId = null;
-    };
-
-    END_EVENTS.forEach((t) => lookLayer.addEventListener(t, resetLook));
+    if (c.role === 'joy') {
+      updateJoystick(e.clientX, e.clientY);
+    } else if (c.role === 'hold') {
+      holdCount[c.name] = (holdCount[c.name] || 0) + 1;
+      state[c.name] = true;
+      c.el.classList.add('down');
+    } else if (c.role === 'tap') {
+      c.el.classList.add('down');
+      const fn = taps[c.name];
+      if (fn) fn();
+    }
   }
 
-  function bindButtons() {
-    btnFly.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      if (state.onToggleFly) state.onToggleFly();
-    });
-
-    const bindHold = (el, key) => {
-      el.addEventListener('pointerdown', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (holdIds[key] !== null) return;
-        holdIds[key] = e.pointerId;
-        safeCapture(el, e.pointerId);
-        state[key] = true;
-        el.classList.add('down');
-      });
-      const release = (e) => {
-        if (e.pointerId !== holdIds[key]) return;
-        holdIds[key] = null;
-        state[key] = false;
-        el.classList.remove('down');
-      };
-      END_EVENTS.forEach((t) => el.addEventListener(t, release));
-    };
-
-    bindHold(btnUp, 'ascend');
-    bindHold(btnDown, 'descend');
+  function onMove(e) {
+    const a = active.get(e.pointerId);
+    if (!a) return;
+    if (a.role === 'joy') {
+      updateJoystick(e.clientX, e.clientY);
+    } else if (a.role === 'look') {
+      state.lookDeltaX += e.clientX - a.x;
+      state.lookDeltaY += e.clientY - a.y;
+      a.x = e.clientX;
+      a.y = e.clientY;
+    }
   }
 
-  function releaseAltButtons() {
-    holdIds.ascend = null;
-    holdIds.descend = null;
-    state.ascend = false;
-    state.descend = false;
-    if (btnUp) btnUp.classList.remove('down');
-    if (btnDown) btnDown.classList.remove('down');
+  function release(id) {
+    const a = active.get(id);
+    if (!a) return;
+    active.delete(id);
+    safeRelease(a.el, id);
+    if (a.role === 'joy') {
+      joyId = null;
+      state.moveX = 0;
+      state.moveY = 0;
+      joyStick.style.transform = STICK_HOME;
+    } else if (a.role === 'hold') {
+      const n = (holdCount[a.name] || 1) - 1;
+      holdCount[a.name] = n < 0 ? 0 : n;
+      if (n <= 0) {
+        state[a.name] = false;
+        a.el.classList.remove('down');
+      }
+    } else if (a.role === 'tap') {
+      a.el.classList.remove('down');
+    }
   }
 
-  function resetAll() {
-    joyPointerId = null;
-    lookPointerId = null;
+  function onUp(e) {
+    touchDown.delete(e.pointerId);
+    release(e.pointerId);
+  }
+
+  function onLostCapture(e) {
+    release(e.pointerId);
+  }
+
+  function releaseAll() {
+    Array.from(active.keys()).forEach(release);
+    active.clear();
+    touchDown.clear();
+    joyId = null;
+    for (const k in holdCount) holdCount[k] = 0;
     state.moveX = 0;
     state.moveY = 0;
     state.lookDeltaX = 0;
     state.lookDeltaY = 0;
-    releaseAltButtons();
+    state.ascend = false;
+    state.descend = false;
+    document.querySelectorAll('.down').forEach((el) => el.classList.remove('down'));
     if (joyStick) joyStick.style.transform = STICK_HOME;
+  }
+
+  function releaseHolds(names) {
+    Array.from(active.entries()).forEach(([id, a]) => {
+      if (a.role === 'hold' && names.indexOf(a.name) >= 0) release(id);
+    });
+    names.forEach((n) => {
+      holdCount[n] = 0;
+      state[n] = false;
+    });
+  }
+
+  function init(onToggleFly) {
+    state.onToggleFly = onToggleFly;
+    taps.fly = onToggleFly;
+    joyZone = document.getElementById('joystick-zone');
+    joyBase = document.getElementById('joystick-base');
+    joyStick = document.getElementById('joystick-stick');
+    lookLayer = document.getElementById('look-layer');
+
+    document.addEventListener('pointerdown', onDown, { passive: false });
+    document.addEventListener('pointermove', onMove, { passive: true });
+    document.addEventListener('pointerup', onUp, { passive: true });
+    document.addEventListener('pointercancel', onUp, { passive: true });
+    document.addEventListener('lostpointercapture', onLostCapture, { passive: true });
+
+    const allUp = (e) => {
+      if (e.touches && e.touches.length === 0) releaseAll();
+    };
+    document.addEventListener('touchend', allUp, { passive: true });
+    document.addEventListener('touchcancel', allUp, { passive: true });
+
+    document.addEventListener('touchmove', (e) => {
+      if (e.target.closest && e.target.closest('#settings-panel')) return;
+      if (e.cancelable) e.preventDefault();
+    }, { passive: false });
+
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach((t) =>
+      document.addEventListener(t, (e) => e.preventDefault(), { passive: false }));
+    document.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    window.addEventListener('blur', releaseAll);
+    window.addEventListener('pagehide', releaseAll);
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) releaseAll();
+    });
   }
 
   function consumeLookDelta() {
@@ -171,5 +196,17 @@ window.Controls = (function () {
     return { dx, dy };
   }
 
-  return { init, state, consumeLookDelta, resetAll, releaseAltButtons };
+  return {
+    init,
+    state,
+    taps,
+    consumeLookDelta,
+    resetAll: releaseAll,
+    releaseAll,
+    releaseAltButtons: () => releaseHolds(['ascend', 'descend']),
+    releaseHolds,
+    isHeld: (name) => !!holdCount[name],
+    touchCount: () => touchDown.size,
+    activeCount: () => active.size
+  };
 })();

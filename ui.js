@@ -140,9 +140,9 @@ window.UI = (function () {
     if (!isFlying) Controls.releaseAltButtons();
   }
 
-  function updateStatus(isFlying, altitude, fps, calls) {
+  function updateStatus(isFlying, altitude, fps, calls, touches) {
     const mode = isFlying ? 'Полёт' : 'Пешком';
-    statusBadge.textContent = `${mode} • ${altitude} м • ${fps} FPS • ${calls} dc`;
+    statusBadge.textContent = `${mode} • ${altitude} м • ${fps} FPS • ${calls} dc • T${touches}`;
   }
 
   return { init, setFlyMode, updateStatus };
