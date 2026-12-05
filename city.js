@@ -8,6 +8,7 @@ window.City = (function () {
   const WALK_DIV = 4;
   const WATER_DIV = 16;
   const SHADOW_RANGE = 220;
+  const LANDMARK_CLEAR = 45;
   const ROAD_W = [16, 14, 13, 10, 8, 6, 6, 5, 4];
   const tiles = new Map();
   const waterRings = [];
@@ -224,10 +225,24 @@ window.City = (function () {
     t.casting = false;
   }
 
+  function nearLandmark(x, z) {
+    const L = window.World && World.BAITEREK;
+    if (!L) return false;
+    return Math.hypot(x - L.x, z - L.z) < LANDMARK_CLEAR;
+  }
+
   function addDistrict(data) {
     for (const b of data.b) {
+      if (nearLandmark(b[2] * 0.1, b[3] * 0.1)) continue;
       getTile(b[2] * 0.1, b[3] * 0.1).b.push(b);
       stats.buildings++;
+      const cxs = [], czs = [];
+      let px = 0, pz = 0;
+      for (let i = 2; i + 1 < b.length; i += 2) {
+        px += b[i]; pz += b[i + 1];
+        cxs.push(px * 0.1); czs.push(pz * 0.1);
+      }
+      if (cxs.length >= 3) Collision.add(cxs, czs, b[0] * 0.1);
     }
     for (const r of data.r) {
       const type = r[0];
@@ -318,8 +333,8 @@ window.City = (function () {
   function update(p, far, dt) {
     if (!ready) return;
     if (Textures.water) {
-      Textures.water.offset.x += (dt || 0) * 0.012;
-      Textures.water.offset.y += (dt || 0) * 0.007;
+      Textures.water.offset.x = (Textures.water.offset.x + (dt || 0) * 0.012) % 1;
+      Textures.water.offset.y = (Textures.water.offset.y + (dt || 0) * 0.007) % 1;
     }
     let best = null, bd = 1e9, pending = 0;
     tiles.forEach((t) => {
