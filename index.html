@@ -3,8 +3,11 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#9ecae8">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <title>Astana 3D</title>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
   <div id="game-container"></div>
@@ -29,6 +32,10 @@
     </div>
   </div>
 
+  <div id="loading" class="hidden"></div>
+
+  <div id="credit">© OpenStreetMap contributors</div>
+
   <div id="settings-modal" class="hidden">
     <div id="settings-panel">
       <div class="settings-header">
@@ -40,8 +47,9 @@
         <span>Общее качество</span>
         <select id="set-overall">
           <option value="low">Низкое</option>
-          <option value="medium" selected>Среднее</option>
+          <option value="medium">Среднее</option>
           <option value="high">Высокое</option>
+          <option value="custom">Своё</option>
         </select>
       </label>
 
@@ -49,7 +57,7 @@
         <span>Качество графики</span>
         <select id="set-graphics">
           <option value="low">Низкое (1x)</option>
-          <option value="medium" selected>Среднее (1.5x)</option>
+          <option value="medium">Среднее (1.5x)</option>
           <option value="high">Высокое (2x)</option>
         </select>
       </label>
@@ -58,7 +66,7 @@
         <span>Тени</span>
         <select id="set-shadows">
           <option value="off">Выкл</option>
-          <option value="low" selected>Низкие</option>
+          <option value="low">Низкие</option>
           <option value="high">Высокие</option>
         </select>
       </label>
@@ -76,7 +84,7 @@
           <span>Скорость бега</span>
           <span id="val-walk">12 м/с</span>
         </div>
-        <input id="set-walk" type="range" min="5" max="30" step="1" value="12">
+        <input id="set-walk" type="range" min="5" max="200" step="1" value="12">
       </label>
 
       <label class="setting-col">
@@ -84,17 +92,18 @@
           <span>Скорость полёта</span>
           <span id="val-fly">40 м/с</span>
         </div>
-        <input id="set-fly" type="range" min="15" max="120" step="5" value="40">
+        <input id="set-fly" type="range" min="15" max="200" step="5" value="40">
       </label>
     </div>
   </div>
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-  <script src="config.js"></script>
-  <script src="controls.js"></script>
-  <script src="world.js"></script>
-  <script src="player.js"></script>
-  <script src="ui.js"></script>
-  <script src="main.js"></script>
+  <script src="config.js?v=3"></script>
+  <script src="controls.js?v=3"></script>
+  <script src="world.js?v=3"></script>
+  <script src="player.js?v=3"></script>
+  <script src="city.js?v=3"></script>
+  <script src="ui.js?v=3"></script>
+  <script src="main.js?v=3"></script>
 </body>
 </html>

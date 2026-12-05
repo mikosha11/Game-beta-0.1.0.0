@@ -1,5 +1,5 @@
 window.World = (function () {
-  let sunLight;
+  let sunLight, ground;
 
   function init(scene) {
     const ambient = new THREE.HemisphereLight(0xdbeafe, 0x475569, 0.75);
@@ -19,35 +19,29 @@ window.World = (function () {
     scene.add(sunLight.target);
 
     const groundGeo = new THREE.PlaneGeometry(2400, 2400);
-    const groundMat = new THREE.MeshLambertMaterial({ color: CONFIG.groundColor });
-    const ground = new THREE.Mesh(groundGeo, groundMat);
+    const groundMat = new THREE.MeshLambertMaterial({
+      color: CONFIG.groundColor,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1
+    });
+    ground = new THREE.Mesh(groundGeo, groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
-
-    const grid = new THREE.GridHelper(1200, 60, 0x334155, 0x3f5e3b);
-    grid.position.y = 0.02;
-    scene.add(grid);
-
-    const distances = [15, 50, 120, 250, 450, 750];
-    const boxGeo = new THREE.BoxGeometry(6, 18, 6);
-    distances.forEach((dist, i) => {
-      const mat = new THREE.MeshLambertMaterial({
-        color: i % 2 === 0 ? 0xe2e8f0 : 0x38bdf8
-      });
-      const pillar = new THREE.Mesh(boxGeo, mat);
-      pillar.position.set((i % 2 === 0 ? 1 : -1) * 14, 9, -dist);
-      pillar.castShadow = true;
-      pillar.receiveShadow = true;
-      scene.add(pillar);
-    });
   }
 
   function updateSunTarget(playerPos) {
     if (!sunLight) return;
-    sunLight.position.set(playerPos.x + 80, 140, playerPos.z + 60);
+    sunLight.position.set(playerPos.x + 80, playerPos.y + 140, playerPos.z + 60);
     sunLight.target.position.copy(playerPos);
     sunLight.target.updateMatrixWorld();
+  }
+
+  function updateGround(playerPos) {
+    if (!ground) return;
+    ground.position.x = playerPos.x;
+    ground.position.z = playerPos.z;
   }
 
   function setShadowQuality(quality) {
@@ -63,5 +57,5 @@ window.World = (function () {
     }
   }
 
-  return { init, updateSunTarget, setShadowQuality };
+  return { init, updateSunTarget, updateGround, setShadowQuality };
 })();

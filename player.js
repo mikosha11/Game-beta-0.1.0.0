@@ -4,7 +4,7 @@ window.Player = (function () {
   let pitch = 0.2;
   let isFlying = false;
 
-  const position = new THREE.Vector3(0, 0, 0);
+  const position = new THREE.Vector3(0, 0, 80);
   const forward = new THREE.Vector3();
   const right = new THREE.Vector3();
   const upVec = new THREE.Vector3(0, 1, 0);
@@ -28,6 +28,12 @@ window.Player = (function () {
     head.position.y = 1.78;
     head.castShadow = true;
     group.add(head);
+
+    const noseGeo = new THREE.BoxGeometry(0.2, 0.2, 0.4);
+    const noseMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    const nose = new THREE.Mesh(noseGeo, noseMat);
+    nose.position.set(0, 1.78, -0.35);
+    group.add(nose);
 
     mesh = group;
     scene.add(mesh);
@@ -56,7 +62,6 @@ window.Player = (function () {
 
     if (Math.abs(mx) > 0.05 || Math.abs(my) > 0.05) {
       if (isFlying) {
-        // Look up and push forward = fly up; look down = fly down.
         let a = -(pitch - FLY_NEUTRAL_PITCH);
         if (Math.abs(a) < FLY_DEADZONE) {
           a = 0;

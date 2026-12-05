@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OSM → город</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:14px;max-width:560px}
+h1{font-size:18px;margin:0 0 10px}
+label{display:block;margin:10px 0 4px;font-size:14px;color:#cbd5e1}
+input,select{width:100%;padding:10px;font-size:15px;border-radius:8px;border:1px solid #475569;background:#1e293b;color:#fff}
+button{margin-top:12px;padding:12px 16px;font-size:15px;border-radius:10px;border:0;background:#0ea5e9;color:#fff;font-weight:600}
+button:disabled{background:#475569}
+pre{background:#020617;padding:10px;border-radius:8px;font-size:12px;white-space:pre-wrap;max-height:240px;overflow:auto}
+canvas{width:100%;max-width:520px;background:#1e293b;border-radius:8px;margin-top:10px}
+small{color:#94a3b8}
+</style>
+</head>
+<body>
+<h1>OSM → файл района</h1>
+<small>Начало координат фиксировано (Байтерек 51.1283, 71.4305). Все районы должны использовать его.</small>
+
+<label>Имя района (будет city_ИМЯ.json)</label>
+<input id="name" value="center">
+
+<label>Рамка района: юг, запад, север, восток</label>
+<input id="bbox" value="51.110,71.400,51.155,71.465">
+
+<label>На сколько частей делить запрос по каждой оси</label>
+<input id="split" type="number" min="1" max="6" value="3">
+
+<button id="go">1. Скачать из OSM и сконвертировать</button>
+<label>или выбрать уже сохранённый ответ Overpass (.json)</label>
+<input id="file" type="file" accept=".json,application/json">
+
+<pre id="log"></pre>
+<canvas id="prev" width="520" height="520"></canvas>
+<button id="save" disabled>2. Скачать файл района</button>
+
+<script src="osm2city.js"></script>
+<script>
+const $ = (id) => document.getElementById(id);
+const logEl = $('log');
+const log = (s) => { logEl.textContent += s + '\n'; logEl.scrollTop = logEl.scrollHeight; };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const ENDPOINTS = [
+  'https://overpass-api.de/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter'
+];
+let result = null;
+
+async function overpass(q) {
+  for (let round = 0; round < 3; round++) {
+    for (const ep of ENDPOINTS) {
+      try {
+        const r = await fetch(ep, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+          body: 'data=' + encodeURIComponent(q)
+        });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        const j = await r.json();
+        if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error(j.remark.slice(0, 80));
+        return j.elements || [];
+      } catch (e) {
+        log('  ' + ep.split('/')[2] + ': ' + e.message);
+      }
+    }
+    await sleep(3000 * (round + 1));
+  }
+  throw new Error('Overpass недоступен, попробуй позже');
+}
+
+function parseBBox() {
+  const b = $('bbox').value.split(',').map(Number);
+  if (b.length !== 4 || b.some((v) => !isFinite(v)) || b[0] >= b[2] || b[1] >= b[3]) throw new Error('Неверная рамка');
+  return b;
+}
+
+async function run(elements) {
+  const bbox = parseBBox();
+  log('Конвертирую ' + elements.length + ' объектов…');
+  await sleep(30);
+  result = Osm2City.convert(elements, { bbox, name: $('name').value.trim() || 'district' });
+  const s = result.stats;
+  const text = JSON.stringify(result.data);
+  result.text = text;
+  log('Зданий: ' + s.buildings + ' (высота оценена у ' + s.estimated + ')');
+  log('Дорог: ' + s.roads + ', вода: ' + s.water + ', русла: ' + s.lines);
+  log('Размер файла: ' + (text.length / 1024).toFixed(0) + ' КБ');
+  if (!s.water && !result.data.l.length) log('ВНИМАНИЕ: воды нет — проверь рамку, река может быть вне неё');
+  draw(result.data);
+  $('save').disabled = false;
+}
+
+$('go').onclick = async () => {
+  $('go').disabled = true; $('save').disabled = true; logEl.textContent = '';
+  try {
+    const [S, W, N, E] = parseBBox();
+    const n = Math.max(1, Math.min(6, parseInt($('split').value) || 1));
+    const map = new Map();
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+      const s = S + (N - S) * i / n, nn = S + (N - S) * (i + 1) / n;
+      const w = W + (E - W) * j / n, e = W + (E - W) * (j + 1) / n;
+      log('Часть ' + (i * n + j + 1) + ' из ' + n * n + '…');
+      const els = await overpass(Osm2City.buildQuery([s.toFixed(5), w.toFixed(5), nn.toFixed(5), e.toFixed(5)]));
+      for (const el of els) map.set(el.type + '/' + el.id, el);
+      log('  получено ' + els.length + ', всего ' + map.size);
+      await sleep(1500);
+    }
+    await run([...map.values()]);
+  } catch (e) { log('Ошибка: ' + e.message); }
+  $('go').disabled = false;
+};
+
+$('file').onchange = async (ev) => {
+  const f = ev.target.files[0];
+  if (!f) return;
+  logEl.textContent = '';
+  try { const j = JSON.parse(await f.text()); await run(j.elements || []); }
+  catch (e) { log('Ошибка: ' + e.message); }
+};
+
+$('save').onclick = () => {
+  const name = 'city_' + (result.data.name || 'district') + '.json';
+  const url = URL.createObjectURL(new Blob([result.text], { type: 'application/json' }));
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+  log('Файл ' + name + ' скачан. Залей его в корень репозитория.');
+};
+
+function walk(row, from, cb) {
+  let x = 0, z = 0; const pts = [];
+  for (let i = from; i + 1 < row.length; i += 2) { x += row[i]; z += row[i + 1]; pts.push([x / 10, z / 10]); }
+  cb(pts);
+}
+
+function draw(d) {
+  const c = $('prev'), g = c.getContext('2d');
+  g.clearRect(0, 0, c.width, c.height);
+  let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  const all = [];
+  const grab = (kind, pts, extra) => { all.push([kind, pts, extra]); for (const p of pts) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); z0 = Math.min(z0, p[1]); z1 = Math.max(z1, p[1]); } };
+  d.w.forEach((r) => walk(r, 0, (p) => grab('w', p)));
+  d.l.forEach((r) => walk(r, 1, (p) => grab('l', p, r[0] / 10)));
+  d.r.forEach((r) => walk(r, 1, (p) => grab('r', p)));
+  d.b.forEach((r) => walk(r, 2, (p) => grab('b', p)));
+  const k = Math.min(c.width / (x1 - x0 || 1), c.height / (z1 - z0 || 1));
+  const T = (p) => [(p[0] - x0) * k, (p[1] - z0) * k];
+  const path = (pts, close) => { g.beginPath(); pts.forEach((p, i) => { const q = T(p); i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]); }); if (close) g.closePath(); };
+  for (const [kind, pts, extra] of all) if (kind === 'w') { path(pts, true); g.fillStyle = '#3b82c4'; g.fill(); }
+  for (const [kind, pts, extra] of all) if (kind === 'l') { path(pts); g.strokeStyle = '#3b82c4'; g.lineWidth = Math.max(1, extra * k); g.stroke(); }
+  for (const [kind, pts] of all) if (kind === 'r') { path(pts); g.strokeStyle = '#94a3b8'; g.lineWidth = 1; g.stroke(); }
+  for (const [kind, pts] of all) if (kind === 'b') { path(pts, true); g.fillStyle = '#f59e0b'; g.fill(); }
+  const o = T([0, 0]);
+  g.fillStyle = '#ef4444'; g.beginPath(); g.arc(o[0], o[1], 5, 0, 7); g.fill();
+}
+</script>
+</body>
+</html>

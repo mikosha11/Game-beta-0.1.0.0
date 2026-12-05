@@ -1,6 +1,8 @@
 window.CONFIG = {
+  origin: { lat: 51.1283, lon: 71.4305 },
+  cityFiles: ['city_center.json'],
   skyColor: 0x9ecae8,
-  groundColor: 0x4f6d4a,
+  groundColor: 0x6f8a5a,
   walkSpeed: 12,
   flySpeed: 40,
   drawDistance: 300,

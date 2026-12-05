@@ -13,10 +13,13 @@ window.Controls = (function () {
   let lookPointerId = null;
   let lookLastX = 0;
   let lookLastY = 0;
+  const holdIds = { ascend: null, descend: null };
+  const END_EVENTS = ['pointerup', 'pointercancel', 'lostpointercapture'];
 
   let joyZone, joyBase, joyStick, lookLayer;
   let btnFly, btnUp, btnDown;
   const maxRadius = 42;
+  const STICK_HOME = 'translate(-50%, -50%)';
 
   function init(onToggleFly) {
     state.onToggleFly = onToggleFly;
@@ -60,11 +63,10 @@ window.Controls = (function () {
       joyPointerId = null;
       state.moveX = 0;
       state.moveY = 0;
-      joyStick.style.transform = 'translate(-50%, -50%)';
+      joyStick.style.transform = STICK_HOME;
     };
 
-    joyZone.addEventListener('pointerup', resetJoy);
-    joyZone.addEventListener('pointercancel', resetJoy);
+    END_EVENTS.forEach((t) => joyZone.addEventListener(t, resetJoy));
   }
 
   function updateJoystick(clientX, clientY) {
@@ -87,6 +89,7 @@ window.Controls = (function () {
 
   function bindLook() {
     lookLayer.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
       if (lookPointerId !== null) return;
       lookPointerId = e.pointerId;
       lookLastX = e.clientX;
@@ -107,8 +110,7 @@ window.Controls = (function () {
       lookPointerId = null;
     };
 
-    lookLayer.addEventListener('pointerup', resetLook);
-    lookLayer.addEventListener('pointercancel', resetLook);
+    END_EVENTS.forEach((t) => lookLayer.addEventListener(t, resetLook));
   }
 
   function bindButtons() {
@@ -119,27 +121,35 @@ window.Controls = (function () {
     });
 
     const bindHold = (el, key) => {
-      let activeId = null;
       el.addEventListener('pointerdown', (e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (activeId !== null) return;
-        activeId = e.pointerId;
+        if (holdIds[key] !== null) return;
+        holdIds[key] = e.pointerId;
         safeCapture(el, e.pointerId);
         state[key] = true;
+        el.classList.add('down');
       });
       const release = (e) => {
-        if (e.pointerId !== activeId) return;
-        e.stopPropagation();
-        activeId = null;
+        if (e.pointerId !== holdIds[key]) return;
+        holdIds[key] = null;
         state[key] = false;
+        el.classList.remove('down');
       };
-      el.addEventListener('pointerup', release);
-      el.addEventListener('pointercancel', release);
+      END_EVENTS.forEach((t) => el.addEventListener(t, release));
     };
 
     bindHold(btnUp, 'ascend');
     bindHold(btnDown, 'descend');
+  }
+
+  function releaseAltButtons() {
+    holdIds.ascend = null;
+    holdIds.descend = null;
+    state.ascend = false;
+    state.descend = false;
+    if (btnUp) btnUp.classList.remove('down');
+    if (btnDown) btnDown.classList.remove('down');
   }
 
   function resetAll() {
@@ -149,9 +159,8 @@ window.Controls = (function () {
     state.moveY = 0;
     state.lookDeltaX = 0;
     state.lookDeltaY = 0;
-    state.ascend = false;
-    state.descend = false;
-    if (joyStick) joyStick.style.transform = 'translate(-50%, -50%)';
+    releaseAltButtons();
+    if (joyStick) joyStick.style.transform = STICK_HOME;
   }
 
   function consumeLookDelta() {
@@ -162,5 +171,5 @@ window.Controls = (function () {
     return { dx, dy };
   }
 
-  return { init, state, consumeLookDelta, resetAll };
+  return { init, state, consumeLookDelta, resetAll, releaseAltButtons };
 })();
